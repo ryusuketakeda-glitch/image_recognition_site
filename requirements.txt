@@ -1,0 +1,14 @@
+# Flask Webアプリケーションフレームワーク
+Flask
+
+# Keras/TensorFlow - ディープラーニングモデルの構築と推論
+tensorflow
+
+# NumPy - データ処理、特に画像データを扱うために必要
+numpy
+
+# Pillow (PIL) - 画像の前処理、リサイズ、バイトデータの読み込みに使用
+Pillow
+
+# その他（必要に応じて）
+# shutils, os, json, glob などはPythonの標準ライブラリなので記述不要

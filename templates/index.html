@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fruit AI Diagnostic Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        /* 診断カード */
+        .diagnostic-card {
+            background: #f1f3f8; border-left: 5px solid #4834d4;
+            border-radius: 10px; padding: 15px; margin: 15px 0; text-align: left;
+        }
+        .diag-title { font-weight: 700; color: #4834d4; font-size: 0.9rem; display: block; }
+        .diag-text { font-size: 0.85rem; color: #2d3436; margin: 5px 0; line-height: 1.4; }
+
+        /* フィードバックエリア */
+        .feedback-container {
+            margin-top: 20px; padding: 15px; background: #fff;
+            border: 1px dashed #cbd5e0; border-radius: 12px;
+        }
+        .feedback-input {
+            width: 65%; padding: 8px; font-size: 0.8rem;
+            border: 1px solid #ddd; border-radius: 5px; outline: none;
+        }
+        .report-btn {
+            background: #636e72; color: white; border: none;
+            padding: 8px 12px; border-radius: 5px; cursor: pointer; font-size: 0.8rem;
+        }
+
+        /* 統計パネル */
+        .statistics-card { background: #f8f9fa; border-radius: 15px; padding: 15px; margin-top: 20px; border: 1px solid #e9ecef; }
+        .stats-grid { display: flex; justify-content: space-around; }
+        .stat-value { display: block; font-size: 1.1rem; font-weight: 700; color: #4834d4; }
+        .stat-label { font-size: 0.65rem; color: #636e72; text-transform: uppercase; }
+        
+        .filter-group { display: flex; justify-content: center; gap: 8px; margin-top: 10px; }
+        .filter-btn { background: white; border: 1px solid #ddd; padding: 5px 12px; border-radius: 20px; cursor: pointer; font-size: 0.75rem; }
+        .filter-btn.active { background: #4834d4; color: white; border-color: #4834d4; }
+    </style>
+</head>
+<body>
+    <div class="glass-container">
+        <header>
+            <h1><i class="fas fa-microscope"></i> AI Diagnostic Pro</h1>
+            <p>Advanced Evaluation & Feedback System</p>
+        </header>
+
+        <main>
+            <div id="preview-section" class="preview-card" style="display: none;">
+                <img id="target-image" src="" alt="Preview">
+                <div id="scan-line" class="scan-line"></div>
+            </div>
+
+            <div id="upload-box" class="upload-zone" onclick="document.getElementById('file-input').click()">
+                <input type="file" id="file-input" accept="image/*" hidden>
+                <div class="upload-content">
+                    <i class="fas fa-camera"></i>
+                    <p>Tap to Analyze Fruit</p>
+                </div>
+            </div>
+
+            <div id="filter-section" style="display: none; margin-top: 15px;">
+                <span style="font-size: 0.7rem; font-weight: bold; color: #4834d4;">ROBUSTNESS TEST</span>
+                <div class="filter-group">
+                    <button class="filter-btn active" onclick="setFilter('none', this)">Normal</button>
+                    <button class="filter-btn" onclick="setFilter('grayscale', this)">Grayscale</button>
+                    <button class="filter-btn" onclick="setFilter('blur', this)">Blur</button>
+                </div>
+            </div>
+
+            <button id="classify-btn" class="main-btn" onclick="uploadAndPredict()" style="display: none;">
+                <i class="fas fa-brain"></i> Start AI Analysis
+            </button>
+
+            <div id="result-container" class="result-card" style="display: none;">
+                <div id="top-result"></div>
+                
+                <div class="diagnostic-card">
+                    <span class="diag-title"><i class="fas fa-stethoscope"></i> AI System Diagnosis</span>
+                    <p id="diag-text" class="diag-text"></p>
+                </div>
+
+                <div id="ranking-list" class="ranking-container"></div>
+                
+                <div id="feedback-area" class="feedback-container">
+                    <p style="font-size: 0.75rem; color: #666; margin-bottom: 8px;">Incorrect result? Help AI improve:</p>
+                    <div style="display: flex; gap: 5px; justify-content: center;">
+                        <input type="text" id="correct-label" class="feedback-input" placeholder="Enter true name">
+                        <button onclick="sendFeedback()" class="report-btn">Report</button>
+                    </div>
+                </div>
+
+                <button class="main-btn" style="background: #636e72; margin-top: 15px;" onclick="resetUI()">Next Sample</button>
+            </div>
+
+            <div id="statistics-panel" class="statistics-card" style="display: none;">
+                <div class="stats-grid">
+                    <div class="stat-item"><span class="stat-label">Tests</span><span id="stat-total" class="stat-value">0</span></div>
+                    <div class="stat-item"><span class="stat-label">Avg Speed</span><span id="stat-avg-speed" class="stat-value">0ms</span></div>
+                </div>
+                <div id="history-log" style="font-size: 0.7rem; color: #666; max-height: 60px; overflow-y: auto; margin-top: 10px; border-top: 1px solid #eee; padding-top: 5px;"></div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('file-input');
+        const targetImage = document.getElementById('target-image');
+        let currentFilter = 'none';
+        let stats = [];
+        let lastPrediction = "";
+
+        fileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    targetImage.src = ev.target.result;
+                    document.getElementById('preview-section').style.display = 'block';
+                    document.getElementById('classify-btn').style.display = 'inline-block';
+                    document.getElementById('filter-section').style.display = 'block';
+                    document.getElementById('result-container').style.display = 'none';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+
+        function setFilter(type, el) {
+            currentFilter = type;
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            el.classList.add('active');
+            targetImage.style.filter = (type === 'grayscale') ? 'grayscale(100%)' : (type === 'blur' ? 'blur(4px)' : 'none');
+        }
+
+        async function uploadAndPredict() {
+            const formData = new FormData();
+            formData.append('file', fileInput.files[0]);
+            formData.append('filter', currentFilter);
+
+            document.getElementById('scan-line').style.display = 'block';
+            
+            try {
+                const res = await fetch('/predict_with_filter', { method: 'POST', body: formData });
+                const data = await res.json();
+                if(data.success) showResults(data);
+            } catch(e) { alert("Server Error"); }
+            finally { document.getElementById('scan-line').style.display = 'none'; }
+        }
+
+        function showResults(data) {
+            document.getElementById('result-container').style.display = 'block';
+            document.getElementById('statistics-panel').style.display = 'block';
+            lastPrediction = data.prediction;
+
+            document.getElementById('top-result').innerHTML = `
+                <div class="badge" style="background:#4834d4; color:white;">LATENCY: ${data.inference_time}</div>
+                <h2 class="label-text" style="font-size:1.8rem;">${data.prediction}</h2>
+                <div style="font-weight:700; color:#4facfe;">Confidence: ${data.confidence}</div>
+            `;
+
+            // AI診断メッセージ
+            const conf = parseFloat(data.confidence);
+            const diagText = document.getElementById('diag-text');
+            if(conf > 90) diagText.innerHTML = "<strong>Status: High Reliability.</strong> Morphological features match the training dataset with high precision.";
+            else if(conf > 60) diagText.innerHTML = "<strong>Status: Fair.</strong> Object identified, but edge features are slightly ambiguous. Lighting may affect results.";
+            else diagText.innerHTML = "<strong>Status: Low Confidence.</strong> Predicting based on color profile only. Grayscale test recommended to verify shape.";
+
+            updateStats(data);
+            
+            const list = document.getElementById('ranking-list');
+            list.innerHTML = '<h3 style="font-size:0.8rem; margin-top:15px;">Probability Distribution</h3>';
+            data.top_predictions.forEach(p => {
+                const percent = parseFloat(p.confidence_percent);
+                list.innerHTML += `<div class="rank-item">
+                    <div class="rank-info" style="font-size:0.75rem;"><span>${p.label}</span><span>${p.confidence_percent}</span></div>
+                    <div class="progress-bg" style="height:6px;"><div class="progress-fill" style="width: ${percent}%"></div></div>
+                </div>`;
+            });
+        }
+
+        function updateStats(data) {
+            const time = parseFloat(data.inference_time);
+            stats.push(time);
+            document.getElementById('stat-total').innerText = stats.length;
+            const avg = stats.reduce((a,b)=>a+b,0) / stats.length;
+            document.getElementById('stat-avg-speed').innerText = avg.toFixed(1) + "ms";
+            
+            const log = document.getElementById('history-log');
+            log.innerHTML = `<div style="display:flex; justify-content:space-between; margin-bottom:2px;">
+                <span>${data.prediction}</span><span>${data.inference_time}</span>
+            </div>` + log.innerHTML;
+        }
+
+        async function sendFeedback() {
+            const correct = document.getElementById('correct-label').value;
+            if(!correct) return alert("Please enter the name");
+
+            const response = await fetch('/report_error', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    wrong_prediction: lastPrediction,
+                    correct_label: correct,
+                    filter: currentFilter
+                })
+            });
+            const res = await response.json();
+            if(res.success) {
+                alert("Report Sent! Data saved for future training.");
+                document.getElementById('feedback-area').innerHTML = "<p style='color:green; font-size:0.8rem;'>Feedback Recorded.</p>";
+            }
+        }
+
+        function resetUI() {
+            document.getElementById('preview-section').style.display = 'none';
+            document.getElementById('classify-btn').style.display = 'none';
+            document.getElementById('filter-section').style.display = 'none';
+            document.getElementById('result-container').style.display = 'none';
+            fileInput.value = "";
+        }
+    </script>
+</body>
+</html>
